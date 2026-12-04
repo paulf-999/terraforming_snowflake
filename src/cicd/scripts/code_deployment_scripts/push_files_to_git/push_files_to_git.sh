@@ -1,5 +1,5 @@
 #!/bin/bash
-# shellcheck disable=SC2181
+set -euo pipefail
 
 #=======================================================================
 # Script Name: push_files_to_git.sh
@@ -19,7 +19,7 @@ source src/sh/shell_utilities.sh
 source src/cicd/scripts/code_deployment_scripts/push_files_to_git/functions_push_files_to_git.sh
 
 # Check if required arguments are provided
-if [ -z "$1" ] || [ -z "$2" ]; then
+if [ -z "${1:-}" ] || [ -z "${2:-}" ]; then
     log_message "${ERROR}" "Error: Missing arguments."
     log_message "${DEBUG}" "Usage: $0 <branch_name> <environment>"
     exit 1
@@ -62,9 +62,7 @@ push_changes() {
             # Attempt the push
             log_message "${DEBUG}" "Step 4: Pushing the local changes to the remote Git branch."
             log_cmd_message "${DEBUG_DETAILS}" "cmd: git push origin HEAD:${SOURCE_GIT_BRANCH_NAME}"
-            git push origin HEAD:"${SOURCE_GIT_BRANCH_NAME}"
-
-            if [ $? -eq 0 ]; then
+            if git push origin HEAD:"${SOURCE_GIT_BRANCH_NAME}"; then
                 if [ $RETRIES -eq 0 ]; then
                     log_message "${DEBUG_DETAILS}" "Changes successfully pushed to remote."
                 else
