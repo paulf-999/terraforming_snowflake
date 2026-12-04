@@ -1,21 +1,70 @@
-name: "Terraform Validate & Plan"
-description: "Validates and plans Terraform changes"
+---
+name: Terraform Validate & Plan
+description: Validates and plans Terraform changes, then posts the plan to the PR
 inputs:
-  environment:
-    required: true
-    description: "The name of the Terraform environment config"
+    environment:
+        required: true
+        description: The name of the Terraform environment config
 
 runs:
-  using: "composite"
-  steps:
+    using: composite
+    steps:
 
-    - name: Set up Terraform
-      uses: hashicorp/setup-terraform@v2
+        - name: Set up Terraform
+          uses: hashicorp/setup-terraform@v4
+          with:
+              terraform_wrapper: false # the wrapper adds its own lines to stdout, which would end up in the plan file
 
-    - name: Terraform Validate
-      run: bash ./src/cicd/scripts/terraform_validate.sh ${{ inputs.environment }}
-      shell: bash
+        - name: Terraform Validate
+          run: bash ./src/cicd/scripts/terraform_validate.sh ${{ inputs.environment }}
+          shell: bash
 
-    - name: Terraform Plan
-      run: bash ./src/cicd/scripts/common/terraform_plan.sh ${{ inputs.environment }}
-      shell: bash
+        - name: Terraform Plan
+          run: bash ./src/cicd/scripts/common/terraform_plan.sh ${{ inputs.environment }}
+          shell: bash
+
+        - name: Render Terraform Plan
+          run: terraform -chdir="terraform/environments/${ENV_NAME}" show -no-color tfplan > "${RUNNER_TEMP}/tfplan.txt"
+          shell: bash
+          env:
+              ENV_NAME: ${{ inputs.environment }}
+
+        - name: Write Plan to Job Summary
+          run: |
+              {
+                echo "### Terraform plan: ${ENV_NAME}"
+                echo '```'
+                cat "${RUNNER_TEMP}/tfplan.txt"
+                echo '```'
+              } >> "${GITHUB_STEP_SUMMARY}"
+          shell: bash
+          env:
+              ENV_NAME: ${{ inputs.environment }}
+
+        - name: Post Plan as PR Comment
+          uses: actions/github-script@v9
+          env:
+              ENV_NAME: ${{ inputs.environment }}
+          with:
+              script: |
+                  const fs = require('fs');
+                  const env = process.env.ENV_NAME;
+                  const marker = `<!-- terraform-plan-${env} -->`;
+                  const limit = 60000; // GitHub rejects comments over 65,536 characters
+                  let plan = fs.readFileSync(`${process.env.RUNNER_TEMP}/tfplan.txt`, 'utf8');
+                  let note = '';
+                  if (plan.length > limit) {
+                    plan = plan.slice(0, limit);
+                    note = '\n\n_Plan cut at 60,000 characters. See the job summary for the full plan._';
+                  }
+                  const body = `${marker}\n### Terraform plan: ${env}\n\n\`\`\`\n${plan}\n\`\`\`${note}`;
+
+                  const { owner, repo } = context.repo;
+                  const issue_number = context.issue.number;
+                  const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+                  const existing = comments.find(c => c.user.type === 'Bot' && c.body.includes(marker));
+                  if (existing) {
+                    await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+                  } else {
+                    await github.rest.issues.createComment({ owner, repo, issue_number, body });
+                  }

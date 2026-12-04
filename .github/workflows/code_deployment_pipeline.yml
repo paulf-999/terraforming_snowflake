@@ -11,6 +11,11 @@ on:
         branches-ignore:
             - '*' # This ensures PRs do not trigger this workflow
 
+# Prod applies run one at a time: a second apply waits and a running apply is never cancelled
+concurrency:
+    group: terraform-prod
+    cancel-in-progress: false
+
 env:
     TF_VAR_SNOWFLAKE_ORGANIZATION_NAME: ${{ secrets.TF_VAR_SNOWFLAKE_ORGANIZATION_NAME }}
     TF_VAR_SNOWFLAKE_ACCOUNT_NAME: ${{ secrets.TF_VAR_SNOWFLAKE_ACCOUNT_NAME }}
@@ -28,7 +33,7 @@ jobs:
             contents: write
         steps:
             - name: Checkout code
-              uses: actions/checkout@v2
+              uses: actions/checkout@v7
 
             - name: Terraform Apply
               uses: ./.github/actions/code_deployment_terraform_apply

@@ -1,27 +1,40 @@
+---
 name: PR Validation
 
 on:
-  pull_request:
-    paths:
-      - "terraform/environments/prod/**/*"
+    pull_request:
+        paths:
+            - terraform/environments/prod/**/*
+            - .github/workflows/pr_pipeline_terraform_validation.yml
+            - .github/actions/pr_pipeline_terraform_validate_and_plan/**
+            - src/cicd/scripts/**
+
+# A new push cancels the PR's older plan run that's still going
+concurrency:
+    group: terraform-plan-${{ github.event.pull_request.number }}
+    cancel-in-progress: true
+
+permissions:
+    contents: read
+    pull-requests: write # to post the plan as a PR comment
 
 env:
-  TF_VAR_SNOWFLAKE_ORGANIZATION_NAME: ${{ secrets.TF_VAR_SNOWFLAKE_ORGANIZATION_NAME }}
-  TF_VAR_SNOWFLAKE_ACCOUNT_NAME: ${{ secrets.TF_VAR_SNOWFLAKE_ACCOUNT_NAME }}
-  TF_VAR_SNOWFLAKE_USER: ${{ secrets.TF_VAR_SNOWFLAKE_USER }}
-  TF_VAR_SNOWFLAKE_PASSWORD: ${{ secrets.TF_VAR_SNOWFLAKE_PASSWORD }}
-  TF_VAR_SNOWFLAKE_ROLE: ${{ secrets.TF_VAR_SNOWFLAKE_ROLE }}
-  TF_VAR_SNOWFLAKE_WAREHOUSE: ${{ secrets.TF_VAR_SNOWFLAKE_WAREHOUSE }}
+    TF_VAR_SNOWFLAKE_ORGANIZATION_NAME: ${{ secrets.TF_VAR_SNOWFLAKE_ORGANIZATION_NAME }}
+    TF_VAR_SNOWFLAKE_ACCOUNT_NAME: ${{ secrets.TF_VAR_SNOWFLAKE_ACCOUNT_NAME }}
+    TF_VAR_SNOWFLAKE_USER: ${{ secrets.TF_VAR_SNOWFLAKE_USER }}
+    TF_VAR_SNOWFLAKE_PASSWORD: ${{ secrets.TF_VAR_SNOWFLAKE_PASSWORD }}
+    TF_VAR_SNOWFLAKE_ROLE: ${{ secrets.TF_VAR_SNOWFLAKE_ROLE }}
+    TF_VAR_SNOWFLAKE_WAREHOUSE: ${{ secrets.TF_VAR_SNOWFLAKE_WAREHOUSE }}
 
 jobs:
-  validate_prod_environment:
-    name: PROD - Terraform Validate & Plan
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v2
+    validate_prod_environment:
+        name: PROD - Terraform Validate & Plan
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v7
 
-      - name: Terraform Validate & Plan
-        uses: ./.github/actions/pr_pipeline_terraform_validate_and_plan
-        with:
-          environment: prod
+            - name: Terraform Validate & Plan
+              uses: ./.github/actions/pr_pipeline_terraform_validate_and_plan
+              with:
+                  environment: prod
